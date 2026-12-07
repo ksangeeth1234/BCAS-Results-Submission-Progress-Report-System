@@ -450,6 +450,20 @@ function populateWorksheet(
   }
 }
 
+function computeSummaryCounts(recs: ResultsSubmissionRecord[]) {
+  const total = recs.length;
+  const submitted = recs.filter((r) => isYes(r.progress_submitted)).length;
+  const delaySubmitted = recs.filter((r) => isYes(r.delay_submitted)).length;
+  const onTimeSubmitted = recs.filter(
+    (r) => isYes(r.progress_submitted) && !isYes(r.delay_submitted)
+  ).length;
+  const notYetSubmitted = recs.filter(
+    (r) => isYes(r.delay_not_yet_submitted) || isYes(r.progress_not_submitted)
+  ).length;
+  const achieved = recs.filter((r) => isYes(r.achieved_or_not)).length;
+  return { total, submitted, onTimeSubmitted, delaySubmitted, notYetSubmitted, achieved };
+}
+
 /**
  * Populates a summary analysis sheet with department & program-wise statistics,
  * color-coded by department, broken down by branch.
@@ -503,7 +517,7 @@ function populateSummarySheet(
 
   const headers = [
     'Branch', 'Department', 'Program', 'Total Records',
-    'Submitted (Progress)', 'Not Submitted', 'Delay Submitted', 'Not Yet Submitted',
+    'Submitted', 'On-Time Submitted', 'Delay Submitted', 'Not Yet Submitted',
     'Given Deadline', 'Achieved?',
   ];
 
@@ -565,33 +579,39 @@ function populateSummarySheet(
       });
 
       for (const [progName, progRecs] of Object.entries(programMap)) {
-        const ps = progRecs.filter(r => isYes(r.progress_submitted)).length;
-        const pns = progRecs.filter(r => isYes(r.progress_not_submitted)).length;
-        const ds = progRecs.filter(r => isYes(r.delay_submitted)).length;
-        const dnys = progRecs.filter(r => isYes(r.delay_not_yet_submitted)).length;
-        const ach = progRecs.filter(r => isYes(r.achieved_or_not)).length;
-        const totalProg = progRecs.length;
+        const c = computeSummaryCounts(progRecs);
 
         const deadlines = [...new Set(progRecs.map(r => r.given_deadline).filter(Boolean))];
         const deadlineStr = deadlines.length > 0 ? deadlines.join(', ') : '-';
 
-        // Row background: red if nothing submitted, amber if delays, else dept color
+        // Row background: rose if nothing submitted, amber if any not yet submitted, else dept color
         let rowBgArgb = bgArgb;
-        if (dnys > 0) rowBgArgb = 'FFFFF3CD';
-        if (pns > 0 && ps === 0) rowBgArgb = 'FFFCE4EC';
+        if (c.notYetSubmitted > 0) rowBgArgb = 'FFFFF3CD';
+        if (c.notYetSubmitted > 0 && c.submitted === 0) rowBgArgb = 'FFFCE4EC';
 
         const dataRow = worksheet.getRow(currentRow);
         dataRow.height = 20;
 
         const achStr = deadlines.length === 0
           ? '-'
-          : ach === totalProg
-            ? `All ${ach}/${totalProg} ✓`
-            : ach > 0
-              ? `Partial ${ach}/${totalProg}`
-              : `None 0/${totalProg} ✗`;
+          : c.achieved === c.total
+            ? `All ${c.achieved}/${c.total} ✓`
+            : c.achieved > 0
+              ? `Partial ${c.achieved}/${c.total}`
+              : `None 0/${c.total} ✗`;
 
-        const vals = [branchLabel, deptName, progName, totalProg, ps, pns, ds, dnys, deadlineStr, achStr];
+        const vals = [
+          branchLabel,
+          deptName,
+          progName,
+          c.total,
+          c.submitted,
+          c.onTimeSubmitted,
+          c.delaySubmitted,
+          c.notYetSubmitted,
+          deadlineStr,
+          achStr,
+        ];
 
         vals.forEach((v, i) => {
           const cell = dataRow.getCell(i + 1);
@@ -601,10 +621,10 @@ function populateSummarySheet(
           cell.font = { name: 'Arial', size: 9.5 };
           cell.alignment = { horizontal: i < 3 ? 'left' : 'center', vertical: 'middle', wrapText: i < 3 };
 
-          if (i === 4 && ps > 0) cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF1B5E20' } };
-          if (i === 5 && pns > 0) cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFB71C1C' } };
-          if (i === 6 && ds > 0) cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFE65100' } };
-          if (i === 7 && dnys > 0) cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF6A1B9A' } };
+          if (i === 4 && c.submitted > 0) cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF1B5E20' } };
+          if (i === 5 && c.onTimeSubmitted > 0) cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF00695C' } };
+          if (i === 6 && c.delaySubmitted > 0) cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFE65100' } };
+          if (i === 7 && c.notYetSubmitted > 0) cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFB71C1C' } };
           if (i === 9) {
             const sv = String(v);
             if (sv.includes('✓')) cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF1B5E20' } };
@@ -617,11 +637,7 @@ function populateSummarySheet(
       }
 
       // Department Subtotal
-      const deptPs = deptRecs.filter(r => isYes(r.progress_submitted)).length;
-      const deptPns = deptRecs.filter(r => isYes(r.progress_not_submitted)).length;
-      const deptDs = deptRecs.filter(r => isYes(r.delay_submitted)).length;
-      const deptDnys = deptRecs.filter(r => isYes(r.delay_not_yet_submitted)).length;
-      const deptAch = deptRecs.filter(r => isYes(r.achieved_or_not)).length;
+      const dc = computeSummaryCounts(deptRecs);
 
       const subtotRow = worksheet.getRow(currentRow);
       subtotRow.height = 20;
@@ -631,7 +647,15 @@ function populateSummarySheet(
       stLabel.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0A2540' } };
       stLabel.alignment = { horizontal: 'left', vertical: 'middle' };
 
-      const subtotVals = [deptRecs.length, deptPs, deptPns, deptDs, deptDnys, '-', deptAch > 0 ? `${deptAch}/${deptRecs.length}` : '-'];
+      const subtotVals = [
+        dc.total,
+        dc.submitted,
+        dc.onTimeSubmitted,
+        dc.delaySubmitted,
+        dc.notYetSubmitted,
+        '-',
+        dc.achieved > 0 ? `${dc.achieved}/${dc.total}` : '-',
+      ];
       subtotVals.forEach((v, i) => {
         const cell = subtotRow.getCell(4 + i);
         cell.value = v;
@@ -649,11 +673,7 @@ function populateSummarySheet(
     }
 
     // Branch Grand Total
-    const bPs = branchRecs.filter(r => isYes(r.progress_submitted)).length;
-    const bPns = branchRecs.filter(r => isYes(r.progress_not_submitted)).length;
-    const bDs = branchRecs.filter(r => isYes(r.delay_submitted)).length;
-    const bDnys = branchRecs.filter(r => isYes(r.delay_not_yet_submitted)).length;
-    const bAch = branchRecs.filter(r => isYes(r.achieved_or_not)).length;
+    const bc = computeSummaryCounts(branchRecs);
 
     worksheet.mergeCells(`A${currentRow}:C${currentRow}`);
     const branchTotalRow = worksheet.getRow(currentRow);
@@ -663,7 +683,15 @@ function populateSummarySheet(
     btLabel.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
     btLabel.alignment = { horizontal: 'left', vertical: 'middle' };
 
-    const btVals = [branchRecs.length, bPs, bPns, bDs, bDnys, '-', `${bAch}/${branchRecs.length}`];
+    const btVals = [
+      bc.total,
+      bc.submitted,
+      bc.onTimeSubmitted,
+      bc.delaySubmitted,
+      bc.notYetSubmitted,
+      '-',
+      `${bc.achieved}/${bc.total}`,
+    ];
     btVals.forEach((v, i) => {
       const cell = branchTotalRow.getCell(4 + i);
       cell.value = v;
@@ -684,21 +712,25 @@ function populateSummarySheet(
   }
 
   // Grand Total
-  const gtPs = allRecords.filter(r => isYes(r.progress_submitted)).length;
-  const gtPns = allRecords.filter(r => isYes(r.progress_not_submitted)).length;
-  const gtDs = allRecords.filter(r => isYes(r.delay_submitted)).length;
-  const gtDnys = allRecords.filter(r => isYes(r.delay_not_yet_submitted)).length;
-  const gtAch = allRecords.filter(r => isYes(r.achieved_or_not)).length;
+  const gtc = computeSummaryCounts(allRecords);
 
   worksheet.mergeCells(`A${currentRow}:C${currentRow}`);
   const gtRow = worksheet.getRow(currentRow);
   gtRow.height = 26;
   const gtLabel = worksheet.getCell(`A${currentRow}`);
-  gtLabel.value = `  ★  GRAND TOTAL — ALL BRANCHES (${allRecords.length} Records)`;
+  gtLabel.value = `  ★  GRAND TOTAL — ALL BRANCHES (${gtc.total} Records)`;
   gtLabel.font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
   gtLabel.alignment = { horizontal: 'left', vertical: 'middle' };
 
-  const gtVals = [allRecords.length, gtPs, gtPns, gtDs, gtDnys, '-', `${gtAch}/${allRecords.length}`];
+  const gtVals = [
+    gtc.total,
+    gtc.submitted,
+    gtc.onTimeSubmitted,
+    gtc.delaySubmitted,
+    gtc.notYetSubmitted,
+    '-',
+    `${gtc.achieved}/${gtc.total}`,
+  ];
   gtVals.forEach((v, i) => {
     const cell = gtRow.getCell(4 + i);
     cell.value = v;
@@ -718,10 +750,10 @@ function populateSummarySheet(
   worksheet.getColumn(2).width = 22;
   worksheet.getColumn(3).width = 32;
   worksheet.getColumn(4).width = 14;
-  worksheet.getColumn(5).width = 18;
-  worksheet.getColumn(6).width = 16;
-  worksheet.getColumn(7).width = 16;
-  worksheet.getColumn(8).width = 18;
+  worksheet.getColumn(5).width = 16;
+  worksheet.getColumn(6).width = 19;
+  worksheet.getColumn(7).width = 17;
+  worksheet.getColumn(8).width = 19;
   worksheet.getColumn(9).width = 20;
   worksheet.getColumn(10).width = 18;
 }
