@@ -452,15 +452,29 @@ function populateWorksheet(
 
 function computeSummaryCounts(recs: ResultsSubmissionRecord[]) {
   const total = recs.length;
-  const submitted = recs.filter((r) => isYes(r.progress_submitted)).length;
-  const delaySubmitted = recs.filter((r) => isYes(r.delay_submitted)).length;
-  const onTimeSubmitted = recs.filter(
-    (r) => isYes(r.progress_submitted) && !isYes(r.delay_submitted)
-  ).length;
-  const notYetSubmitted = recs.filter(
-    (r) => isYes(r.delay_not_yet_submitted) || isYes(r.progress_not_submitted)
-  ).length;
-  const achieved = recs.filter((r) => isYes(r.achieved_or_not)).length;
+  let submitted = 0;
+  let onTimeSubmitted = 0;
+  let delaySubmitted = 0;
+  let notYetSubmitted = 0;
+  let achieved = 0;
+
+  for (const r of recs) {
+    if (isYes(r.progress_submitted)) {
+      submitted++;
+      if (isYes(r.delay_submitted)) {
+        delaySubmitted++;
+      } else {
+        onTimeSubmitted++;
+      }
+    } else {
+      notYetSubmitted++;
+    }
+
+    if (isYes(r.achieved_or_not)) {
+      achieved++;
+    }
+  }
+
   return { total, submitted, onTimeSubmitted, delaySubmitted, notYetSubmitted, achieved };
 }
 

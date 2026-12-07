@@ -398,6 +398,7 @@ export const RecordFormModal: React.FC<RecordFormModalProps> = ({
                         ...formData,
                         progress_submitted: e.target.checked,
                         progress_not_submitted: e.target.checked ? false : formData.progress_not_submitted,
+                        delay_not_yet_submitted: e.target.checked ? false : formData.delay_not_yet_submitted,
                       })
                     }
                     className="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500"
@@ -419,6 +420,7 @@ export const RecordFormModal: React.FC<RecordFormModalProps> = ({
                         ...formData,
                         progress_not_submitted: e.target.checked,
                         progress_submitted: e.target.checked ? false : formData.progress_submitted,
+                        delay_submitted: e.target.checked ? false : formData.delay_submitted,
                       })
                     }
                     className="w-4 h-4 text-rose-600 rounded border-slate-300 focus:ring-rose-500"
@@ -478,6 +480,8 @@ export const RecordFormModal: React.FC<RecordFormModalProps> = ({
                         ...formData,
                         delay_submitted: e.target.checked,
                         delay_not_yet_submitted: e.target.checked ? false : formData.delay_not_yet_submitted,
+                        progress_submitted: e.target.checked ? true : formData.progress_submitted,
+                        progress_not_submitted: e.target.checked ? false : formData.progress_not_submitted,
                       })
                     }
                     className="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500"
@@ -499,6 +503,8 @@ export const RecordFormModal: React.FC<RecordFormModalProps> = ({
                         ...formData,
                         delay_not_yet_submitted: e.target.checked,
                         delay_submitted: e.target.checked ? false : formData.delay_submitted,
+                        progress_submitted: e.target.checked ? false : formData.progress_submitted,
+                        progress_not_submitted: e.target.checked ? true : formData.progress_not_submitted,
                       })
                     }
                     className="w-4 h-4 text-purple-600 rounded border-slate-300 focus:ring-purple-500"
